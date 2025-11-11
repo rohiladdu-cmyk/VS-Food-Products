@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VS Food Products Storefront (Green Theme) with Pincode Input</title>
+    <!-- Load Tailwind CSS CDN for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for icons (cart, back button, history) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <div id="app" class="max-w-4xl mx-auto p-4 md:p-8 flex-grow w-full">
+        <!-- Header and Cart Display - GREEN theme -->
+        <header class="flex justify-between items-center py-4 px-2 mb-6 bg-green-50 shadow-md rounded-xl border border-green-200">
+            <h1 class="text-2xl md:text-3xl font-bold text-green-800">
+                VS Food Products
+            </h1>
+            <!-- Navigation buttons container (hidden on welcome screen) -->
+            <div id="nav-buttons" class="flex items-center space-x-4">
+                <!-- Home Button -->
+                <button id="home-button" class="text-green-700 hover:text-green-900 focus:outline-none transition">
+                    <i class="fas fa-home text-xl"></i>
+                </button>
+                <!-- Order History Button -->
+                <button id="history-button" class="text-green-700 hover:text-green-900 focus:outline-none transition">
+                    <i class="fas fa-history text-xl"></i>
+                </button>
+                <!-- Cart Button -->
+                <button id="cart-button" class="relative main-button py-2 px-4 rounded-full shadow-lg flex items-center space-x-2 focus:outline-none">
+                    <i class="fas fa-shopping-cart"></i>
+                    <span class="hidden md:inline">Cart</span>
+                    <span id="cart-count" class="absolute top-0 right-0 -mt-2 -mr-2 bg-red-500 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center">0</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Dynamic Content Area -->
+        <main id="content-area" class="mt-8"></main>
+
+        <!-- Dynamic Message Box for alerts (replaces alert()) -->
+        <div id="message-box" class="fixed top-0 left-1/2 transform -translate-x-1/2 mt-4 z-50"></div>
+    </div>
+    
+    <!-- Order Success Modal -->
+    <div id="order-modal" class="modal fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50">
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl max-w-lg w-11/12">
+            <h3 class="text-2xl font-bold text-green-700 mb-4 flex items-center">
+                <i class="fas fa-check-circle mr-2"></i> Order Submitted!
+            </h3>
+            <!-- Confirmation message area (Dynamically injected with Total Amount) -->
+            <div id="order-confirmation-message" class="mb-4">
+                <!-- Content will be injected by showOrderSuccessModal -->
+            </div>
+            <!-- Action buttons will be injected by JS to allow dynamic removal/replacement -->
+        </div>
+    </div>
+
+    <!-- Footer Integrated Here -->
+    <footer>
+        <div class="footer_main max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="tag">
+                <h1>Contact Info</h1>
+                <a href="#"><i class="fa-solid fa-phone"></i>+91 9003528453</a>
+                <a href="#"><i class="fa-solid fa-phone"></i>+91 9087304249</a>
+                <a href="#"><i class="fa-solid fa-envelope"></i>vsfoodproducts3@gmail.com</a>
+            </div>
+
+            <div class="tag">
+                <h1>Follow Us</h1>
+                <div class="social_link">
+                    <a href="#"><i class="fa-brands fa-facebook-f"></i></a>
+                    <a href="#"><i class="fa-brands fa-instagram"></i>__master__tamilzh</a>
+                </div>
+            </div>         
+        </div>
+
+        <p class="end">Design By<span><i class="fa-solid fa-face-grin"></i> MORALST</span></p>
+    </footer>
+    <!-- End Footer -->
+
+    <script>
+        // --- 1. PRODUCT & RATE DATA (Prices are in Indian Rupees - ₹) ---
+        // UPDATED: Defined specific Pincodes with fixed, lower rates (overrides general rate)
+        const SPECIFIC_DELIVERY_RATES = {
+            // Pincode (as string) : cost
+            "600001": 50.00,
+            "600045": 75.00,
+            "631501": 120.00,
+            "602001": 150.00,
+        }; 
+        
+        // UPDATED: Defined the broad Pincode range and rates
+        const MIN_PINCODE = 600001;
+        const MAX_PINCODE = 643240;
+        const STANDARD_ZONE_COST = 50.00; // Rate for any Pincode in the range but not in SPECIFIC_DELIVERY_RATES
+        const OUT_OF_RANGE_COST = 10.00; // Sentinel value for unavailable delivery
+
+        const PRODUCTS = {
+            'soap': {
+                name: "Homemade Soap",
+                icon: "fas fa-bath",
+                products: [
+                    { id: 's1', name: 'Lavender Calm Bar', price: 80.00, desc: 'Relaxing, small-batch cold process soap.', image_hint: 'Lavender Soap Bar' },
+                    { id: 's2', name: 'Coffee Scrub Soap', price: 95.00, desc: 'Exfoliating and energizing with fresh coffee grounds.', image_hint: 'Coffee Scrub Soap' },
+                ]
+            },
+            'hair': { 
+                name: "Hair Products",
+                icon: "fas fa-spray-can",
+                products: [
+                    { id: 'h1', name: 'Hair Dye (Natural Herbal)', price: 250.00, desc: 'Natural herbal formula for long-lasting, chemical-free color.', image_hint: 'Herbal Hair Dye Powder' },
+                    { id: 'h2', name: 'Nourishing Hair Oil', price: 180.00, desc: 'Deeply nourishing oil blend for strength, anti-breakage, and shine.', image_hint: 'Ayurvedic Hair Oil Bottle' },
+                    { id: 'h3', name: 'Herbal Shampoo (Daily Care)', price: 160.00, desc: 'Gentle cleansing shampoo with traditional herbs for everyday use.', image_hint: 'Herbal Shampoo Bottle' },
+                    { id: 'h4', name: 'Hibiscus Hair Fall Control Shampoo', price: 175.00, desc: 'Formulated with hibiscus extract to prevent hair fall and promote growth.', image_hint: 'Hibiscus Shampoo Leaf' },
+                    { id: 'h5', name: 'Neem & Basil Shampoo', price: 165.00, desc: 'Anti-bacterial properties of Neem for scalp health and soothing.', image_hint: 'Neem Basil Shampoo' },
+                    { id: 'h6', name: 'Anti-Dandruff Hair Oil', price: 190.00, desc: 'Specialized blend to combat dandruff, soothe scalp irritation, and moisturize.', image_hint: 'Anti-Dandruff Oil' },
+                    { id: 'h7', name: 'Anti-Dandruff Hair Shampoo', price: 185.00, desc: 'Effective cleansing formula to control flakes and itching, restoring scalp balance.', image_hint: 'Anti-Dandruff Shampoo' },
+                ]
+            },
+            'cosmetics': { 
+                name: "Cosmetic Products",
+                icon: "fas fa-palette",
+                products: [
+                    { id: 'c1', name: 'Carrot Face Oil', price: 220.00, desc: 'Rich in Vitamin A, helps reduce blemishes, smooth skin, and provide natural glow.', image_hint: 'Carrot Seed Face Oil' },
+                    { id: 'c2', name: 'Herbal Deep Clean Face Pack', price: 140.00, desc: 'Clay-based mask with potent herbs for deep pore cleansing and detoxification.', image_hint: 'Herbal Clay Face Pack' },
+                    { id: 'c3', name: 'Herbal Moisturizing Lipstick', price: 280.00, desc: 'Moisturizing color from natural extracts; provides vibrant color and hydration.', image_hint: 'Natural Herbal Lipstick' },
+                    { id: 'c4', name: 'Herbal Muscara (Lengthening)', price: 195.00, desc: 'Lengthening and volumizing formula made with botanical waxes and oils.', image_hint: 'Herbal Mascara Tube' },
+                    { id: 'c5', name: 'Herbal Kajal (Traditional)', price: 130.00, desc: 'Traditional eye liner, made with soothing herbal extracts for safe daily use.', image_hint: 'Natural Kajal Eye Liner' },
+                    { id: 'c6', name: 'Herbal Hydrating Face Mask', price: 150.00, desc: 'A soothing and nourishing mask for intense hydration and skin repair.', image_hint: 'Hydrating Herbal Face Mask' },
+                    { id: 'c7', name: 'Herbal Daily Face Cream', price: 260.00, desc: 'Lightweight daily cream enriched with natural moisturizers for soft skin.', image_hint: 'Herbal Daily Face Cream' },
+                    { id: 'c8', name: 'Herbal Foaming Face Wash', price: 155.00, desc: 'Gentle foaming wash that cleanses thoroughly without stripping natural oils.', image_hint: 'Herbal Foaming Face Wash' },
+                    { id: 'c9', name: 'Nourishing Body Lotion', price: 210.00, desc: 'Light, non-greasy formula with shea butter for all-day skin hydration.', image_hint: 'Natural Body Lotion' },
+                    { id: 'c10', name: 'Tinted Lip Balm (Beet/Carrot)', price: 90.00, desc: 'Hydrating balm with a natural tint from beetroot and carrot extracts.', image_hint: 'Beetroot Carrot Lip Balm' },
+                ]
+            },
+            'eatable': {
+                name: "Eatable Items",
+                icon: "fas fa-cookie-bite",
+                products: [
+                    { id: 'e1', name: 'Almond Butter Cookies', price: 100.00, desc: 'Gluten-free, made with raw almond butter.', image_hint: 'Almond Butter Cookies' },
+                    { id: 'e2', name: 'Spicy Herb Mix', price: 65.00, desc: 'Hand-blended spice mix for seasoning.', image_hint: 'Spicy Herb Mix Jar' },
+                ]
+            },
+            'tea': {
+                name: "Tea Products",
+                icon: "fas fa-mug-hot",
+                products: [
+                    { id: 't1', name: 'Hibiscus Tea', price: 110.00, desc: 'Vibrant, tart tea from hibiscus flower and powder.', image_hint: 'Hibiscus Flower Tea Powder' },
+                    { id: 't2', name: 'Blue Pea Tea', price: 130.00, desc: 'Naturally blue tea with antioxidant properties.', image_hint: 'Blue Pea Flower Tea' },
+                    { id: 't3', name: 'Herbal Tea', price: 90.00, desc: 'A soothing blend of traditional herbs and spices.', image_hint: 'Mixed Herbs Spices Tea' },
+                    { id: 't4', name: 'Sugar Detox Tea', price: 150.00, desc: 'Designed to support blood sugar management.', image_hint: 'Cinnamon Herbs Detox Tea' },
+                    { id: 't5', name: 'Fat Burn Tea', price: 160.00, desc: 'Metabolism-boosting blend of green tea and spices.', image_hint: 'Green Tea Leaves Spices' },
+                    { id: 't6', name: 'Java Plum Tea', price: 125.00, desc: 'Made from Java plum seeds, beneficial for health.', image_hint: 'Java Plum Seed Tea' },
+                    { id: 't7', name: 'Immunity Tea', price: 140.00, desc: 'Packed with immunity-boosting natural ingredients.', image_hint: 'Turmeric Ginger Lemon Tea' },
+                    { id: 't8', name: 'Avarampoo Tea', price: 105.00, desc: 'Traditional South Indian herbal tea from Avaram Senna flowers.', image_hint: 'Avarampoo Flower Tea' },
+                    { id: 't9', name: 'Rose Petal Tea', price: 95.00, desc: 'Fragrant and delicate tea made from dried rose petals.', image_hint: 'Rose Petals Dried Tea' }
+                ]
+            }
+        };
+
+        // --- 2. GLOBAL STATE & UTILITIES ---
+        let cart = {}; // Stores all items in the current cart
+        let submittedOrders = []; // Stores a record of all completed orders
+        let customerDetails = { 
+            name: '', 
+            phone: '', 
+            email: '', 
+            deliveryAddress: '',
+            // UPDATED: Store Pincode as number (0 initially) and calculated cost
+            deliveryPincode: 0, 
+            deliveryCost: 0.00, 
+            deliveryStatus: 'No Pincode Entered',
+        };
+        let currentView = 'welcome';
+        
+        const contentArea = document.getElementById('content-area');
+        const cartCountEl = document.getElementById('cart-count');
+        const messageBox = document.getElementById('message-box');
+        const navButtonsEl = document.getElementById('nav-buttons'); 
+        
+        /** Generates a descriptive placeholder image URL. */
+        const getPlaceholderImage = (text) => {
+            // Placeholder colors match Green theme (light green bg: dcfce7, dark green text: 166534)
+            const placeholderText = encodeURIComponent(text.replace(/ /g, '+').slice(0, 25)); 
+            return `https://placehold.co/150x150/dcfce7/166534?text=${placeholderText}`;
+        }
+
+        /** Shows a temporary message to the user (replaces alert()). */
+        function showMessage(message, type = 'success') {
+            const el = document.createElement('div');
+            // Updated success color to green-600
+            const color = type === 'success' ? 'bg-green-600' : 'bg-red-500'; 
+            el.className = `${color} text-white px-4 py-3 rounded-xl shadow-xl transition-all duration-300`;
+            el.textContent = message;
+
+            messageBox.appendChild(el);
+
+            setTimeout(() => {
+                el.classList.add('opacity-0', 'scale-90');
+                el.addEventListener('transitionend', () => messageBox.removeChild(el));
+            }, 3000);
+        }
+
+        /**
+         * Calculates the delivery cost based on the Pincode range logic.
+         * @param {number} pincode 
+         * @returns {{cost: number, status: string}}
+         */
+        function calculateDeliveryCost(pincode) {
+            const pinStr = pincode.toString();
+
+            // 1. Check for specific, fixed rate overrides
+            if (SPECIFIC_DELIVERY_RATES[pinStr] !== undefined) {
+                return { cost: SPECIFIC_DELIVERY_RATES[pinStr], status: `Specific Zone Rate (₹${SPECIFIC_DELIVERY_RATES[pinStr].toFixed(2)})` };
+            }
+
+            const pinNum = parseInt(pinStr);
+
+            // 2. Check for the broad requested range (600001 to 643240)
+            if (pinNum >= MIN_PINCODE && pinNum <= MAX_PINCODE) {
+                return { cost: STANDARD_ZONE_COST, status: `TN Zone Rate (₹${STANDARD_ZONE_COST.toFixed(2)}) ` };
+            }
+
+            // 3. Out of range or invalid format
+            return { cost: OUT_OF_RANGE_COST, status: 'Delivery Unavailable / Out of Range' };
+        }
+        
+        /** Shows the modal after order "submission" to display the total amount and order details. */
+        function showOrderSuccessModal(orderDataText, totalAmount) {
+            const modalBody = document.querySelector('#order-modal > div');
+            
+            // Remove any previously injected action buttons
+            modalBody.querySelectorAll('.modal-action-buttons').forEach(el => el.remove());
+            
+            // Determine display text for cost (handling unavailable cost)
+            const deliveryCostText = customerDetails.deliveryCost >= 0 ? 
+                `₹${customerDetails.deliveryCost.toFixed(2)} (${customerDetails.deliveryStatus})` : 
+                'Delivery Unavailable';
+
+            // Generate the prominent confirmation message to inject into the modal
+            const confirmationMessage = `
+                <div class="space-y-3">
+                    <p class="text-gray-700 font-semibold text-lg">
+                        Thank you! We have successfully recorded the following details for your review:
+                    </p>
+                    <!-- Displaying Customer and Delivery Details -->
+                    <div class="bg-green-100 p-4 rounded-lg border border-green-300">
+                        <p class="text-sm text-green-800 font-medium mb-1">Customer Details:</p>
+                        <p class="text-base font-bold text-green-700">${customerDetails.name}</p>
+                        <p class="text-sm text-gray-700">${customerDetails.phone} | ${customerDetails.email}</p>
+                        <p class="text-sm text-gray-700 mt-1 truncate">
+                            Delivery Address: ${customerDetails.deliveryAddress} 
+                            <span class="font-semibold text-xs text-red-600">(Pincode: ${customerDetails.deliveryPincode})</span>
+                        </p>
+                        <p class="text-sm text-gray-700 mt-1">
+                            <span class="font-semibold">Delivery Cost:</span> ${deliveryCostText}
+                        </p>
+                        <!-- NEW ADDITION: Quote -->
+                        <p class="text-xs font-semibold text-red-600 mt-3 border-t border-green-300 pt-2 flex items-start">
+                            <i class="fas fa-phone-alt mt-0.5 mr-1"></i> 
+                            <span>Our customer service will call you within 24 hours. The final delivery rate may decrease based on confirmation.</span>
+                        </p>
+                        <!-- END NEW ADDITION -->
+                    </div>
+                    <!-- Displaying Total Amount -->
+                    <div class="bg-green-100 p-4 rounded-lg text-center border border-green-300">
+                        <p class="text-sm text-green-800 font-medium">Your Total Order Value is:</p>
+                        <p class="text-3xl font-extrabold text-green-800 mt-1">₹${totalAmount.toFixed(2)}</p>
+                    </div>
+                    <p class="text-sm text-gray-600 pt-2">
+                        Our team will contact you shortly to confirm the final details.
+                    </p>
+                </div>
+            `;
+            document.getElementById('order-confirmation-message').innerHTML = confirmationMessage;
+
+            // Inject new action buttons - REMOVED 'Edit Customer Details' button
+            modalBody.insertAdjacentHTML('beforeend', `
+                <div class="mt-6 flex flex-col space-y-3 modal-action-buttons">
+                    <!-- This button clears the cart and resets the state for a new order -->
+                    <button onclick="
+                        cart = {}; 
+                        updateCartDisplay(); 
+                        document.getElementById('order-modal').classList.remove('open'); 
+                        renderCategories();
+                    " class="w-full main-button py-3 rounded-xl text-lg font-bold shadow-lg">
+                        Continue Shopping / Clear Order
+                    </button>
+                </div>
+            `);
+
+            document.getElementById('order-modal').classList.add('open');
+        }
+
+        /** Updates the cart count displayed in the header. */
+        function updateCartDisplay() {
+            const totalItems = Object.values(cart).reduce((sum, item) => sum + item.quantity, 0);
+            cartCountEl.textContent = totalItems;
+        }
+
+        // --- 3. VIEW RENDERING FUNCTIONS ---
+        
+        /** Renders the initial welcome form to collect customer name and phone. */
+        function renderWelcome() {
+            currentView = 'welcome';
+            if (navButtonsEl) navButtonsEl.classList.add('hidden'); // HIDE NAV BUTTONS
+            contentArea.innerHTML = `
+                <div class="max-w-md mx-auto bg-white p-6 md:p-8 rounded-xl shadow-lg">
+                    <h2 class="text-3xl font-bold text-green-800 mb-4 text-center">Welcome to VS Food Products</h2>
+                    <p class="text-gray-600 mb-6 text-center">Please enter your details to start exploring our collections.</p>
+                    <form id="welcome-form" class="space-y-4">
+                        <div>
+                            <label for="name" class="block text-sm font-medium text-gray-700">Your Full Name</label>
+                            <input type="text" id="name" value="${customerDetails.name}" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green">
+                        </div>
+                        <div>
+                            <label for="phone" class="block text-sm font-medium text-gray-700">Phone Number (10 digits required)</label>
+                            <input type="tel" id="phone" value="${customerDetails.phone}" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green">
+                        </div>
+                        <div>
+                            <label for="email" class="block text-sm font-medium text-gray-700">Gmail ID (For order confirmation, must be @gmail.com)</label>
+                            <input type="email" id="email" value="${customerDetails.email}" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green">
+                        </div>
+                        <button type="submit" class="w-full main-button py-3 rounded-xl text-lg font-bold shadow-lg mt-6">
+                            Start Shopping <i class="fas fa-arrow-right ml-2"></i>
+                        </button>
+                    </form>
+                </div>
+            `;
+            document.getElementById('welcome-form').addEventListener('submit', handleWelcomeSubmit);
+        }
+
+        /** Handles the submission of the welcome form and validates all three fields. */
+        function handleWelcomeSubmit(e) {
+            e.preventDefault();
+            const name = document.getElementById('name').value.trim();
+            const phone = document.getElementById('phone').value.trim();
+            const email = document.getElementById('email').value.trim(); 
+
+            if (!name || !phone || !email) { 
+                showMessage('Please enter your Name, 10-digit Phone Number, and Gmail ID to continue.', 'error');
+                return;
+            }
+            
+            // 1. Phone Number Validation
+            if (phone.length !== 10 || isNaN(phone)) {
+                showMessage('Please enter a valid 10-digit phone number.', 'error');
+                return;
+            }
+
+            // 2. Email ID Validation
+            const emailRegex = /\S+@\S+\.\S+/; 
+            if (!emailRegex.test(email)) {
+                showMessage('Please enter a valid email format (must contain @ and .).', 'error');
+                return;
+            }
+            
+            if (!email.toLowerCase().endsWith('@gmail.com')) {
+                 showMessage('The Gmail ID must end with @gmail.com for primary contact and order verification.', 'error');
+                 return;
+            }
+
+
+            customerDetails.name = name;
+            customerDetails.phone = phone;
+            customerDetails.email = email; 
+            renderCategories(); 
+        }
+
+        /** Renders the product categories (the main shop view). */
+        function renderCategories() {
+            currentView = 'categories';
+            if (navButtonsEl) navButtonsEl.classList.remove('hidden'); // SHOW NAV BUTTONS
+            contentArea.innerHTML = `
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl text-green-800 font-semibold">
+                        Welcome, ${customerDetails.name || 'Customer'}!
+                    </h2>
+                    <p class="mt-2 text-gray-500">Select a category to explore our homemade collections.</p>
+                </div>
+                <div class="grid grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+                    ${Object.entries(PRODUCTS).map(([key, category]) => `
+                        <div 
+                            data-category="${key}"
+                            class="category-card p-4 md:p-6 rounded-xl text-center flex flex-col items-center justify-center hover:bg-green-50 transform hover:scale-[1.02]"
+                        >
+                            <i class="${category.icon} text-3xl text-green-700 mb-3"></i>
+                            <h3 class="text-lg font-semibold text-gray-800">${category.name}</h3>
+                            <p class="text-xs text-gray-500 mt-1">Shop Collection</p>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            // Attach event listeners to category cards
+            contentArea.querySelectorAll('.category-card').forEach(card => {
+                card.addEventListener('click', (e) => {
+                    const key = e.currentTarget.dataset.category;
+                    renderProductList(key);
+                });
+            });
+        }
+
+        /** Renders the product list for a specific category. */
+        function renderProductList(categoryKey) {
+            currentView = 'products';
+            // Navigation buttons remain visible from renderCategories
+            const categoryData = PRODUCTS[categoryKey];
+
+            contentArea.innerHTML = `
+                <button onclick="renderCategories()" class="text-green-700 hover:text-green-900 mb-6 flex items-center space-x-2 transition">
+                    <i class="fas fa-arrow-left"></i>
+                    <span class="text-sm font-medium">Back to Collections</span>
+                </button>
+                <h2 class="text-3xl font-bold text-green-800 mb-8">${categoryData.name}</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    ${categoryData.products.map((p) => `
+                        <div class="product-card p-4 rounded-xl flex space-x-4">
+                            <!-- Image included here, using a descriptive placeholder based on image_hint -->
+                            <img src="${getPlaceholderImage(p.image_hint || p.name)}" alt="${p.name}" class="w-24 h-24 object-cover rounded-lg flex-shrink-0 shadow-md border border-gray-100">
+                            <div class="flex-grow">
+                                <h4 class="text-xl font-semibold text-gray-800">${p.name}</h4>
+                                <p class="text-sm text-gray-500 mt-1">${p.desc}</p>
+                                <p class="text-lg font-bold text-gray-900 mt-2">₹${p.price.toFixed(2)}</p>
+                                <button 
+                                    data-id="${p.id}" 
+                                    data-category="${categoryKey}"
+                                    class="add-to-cart-btn mt-3 w-full md:w-auto main-button py-2 px-4 rounded-lg text-sm font-semibold"
+                                >
+                                    Add to Cart
+                                </button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            // Attach event listeners
+            contentArea.querySelectorAll('.add-to-cart-btn').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const productId = e.currentTarget.dataset.id;
+                    const catKey = e.currentTarget.dataset.category;
+                    addToCart(catKey, productId);
+                });
+            });
+        }
+
+        /** Renders the cart summary. */
+        function renderCart() {
+            currentView = 'cart';
+            if (navButtonsEl) navButtonsEl.classList.remove('hidden'); // SHOW NAV BUTTONS
+            const cartItems = Object.values(cart).filter(item => item.quantity > 0);
+            const subtotal = cartItems.reduce((sum, item) => sum + item.quantity * item.item.price, 0);
+
+            contentArea.innerHTML = `
+                <h2 class="text-3xl font-bold text-green-800 mb-8">Your Shopping Cart</h2>
+                ${cartItems.length === 0 ? 
+                    `<div class="text-center py-10 bg-white rounded-xl shadow-inner">
+                        <i class="fas fa-box-open text-6xl text-gray-300 mb-4"></i>
+                        <p class="text-lg text-gray-600">Your cart is empty. Let's find some homemade goodness!</p>
+                        <button onclick="renderCategories()" class="mt-4 main-button py-2 px-6 rounded-lg font-semibold">Start Shopping</button>
+                    </div>` 
+                    : `
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <ul class="space-y-4 border-b pb-4">
+                            ${cartItems.map(item => `
+                                <li class="flex justify-between items-center py-3 border-b last:border-b-0 flex-wrap gap-y-2">
+                                    <div class="flex flex-col flex-grow min-w-[40%]">
+                                        <span class="font-semibold text-gray-800">${item.item.name}</span>
+                                        <span class="text-sm text-gray-500 mt-1">₹${item.item.price.toFixed(2)} ea</span>
+                                    </div>
+                                    
+                                    <!-- Quantity Control and Total -->
+                                    <div class="flex items-center space-x-4">
+                                        <!-- Quantity Buttons -->
+                                        <div class="flex items-center border border-gray-300 rounded-lg overflow-hidden">
+                                            <button data-id="${item.item.id}" class="quantity-btn decrement-btn px-3 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold transition duration-150">
+                                                -
+                                            </button>
+                                            <span class="px-3 font-semibold text-gray-800 w-8 text-center">${item.quantity}</span>
+                                            <button data-id="${item.item.id}" class="quantity-btn increment-btn px-3 py-1 bg-gray-100 hover:bg-gray-200 text-green-700 font-bold transition duration-150">
+                                                +
+                                            </button>
+                                        </div>
+                                        
+                                        <!-- Total Price for Item -->
+                                        <span class="font-bold text-lg text-gray-900 min-w-[70px] text-right">₹${(item.item.price * item.quantity).toFixed(2)}</span>
+                                        
+                                        <!-- Remove Button -->
+                                        <button data-id="${item.item.id}" class="remove-item-btn text-red-500 hover:text-red-700 p-2 rounded-full transition">
+                                            <i class="fas fa-trash text-base"></i>
+                                        </button>
+                                    </div>
+                                </li>
+                            `).join('')}
+                        </ul>
+                        
+                        <div class="flex justify-between items-center mt-6">
+                            <span class="text-xl font-bold text-green-800">Subtotal:</span>
+                            <span class="text-2xl font-extrabold text-green-800">₹${subtotal.toFixed(2)}</span>
+                        </div>
+
+                        <!-- Add More Product button and Checkout button -->
+                        <div class="mt-8 flex flex-col space-y-4 md:flex-row md:space-y-0 md:space-x-4">
+                            <button onclick="renderCategories()" class="w-full py-3 px-6 rounded-xl text-lg font-bold shadow-lg text-green-700 bg-gray-100 border-2 border-green-300 hover:bg-gray-200 transition">
+                                <i class="fas fa-plus-circle mr-2"></i> Add More Product
+                            </button>
+                            <button id="checkout-button" class="w-full main-button py-3 px-6 rounded-xl text-lg font-bold shadow-lg">
+                                <i class="fas fa-money-check-alt mr-2"></i> Proceed to Checkout
+                            </button>
+                        </div>
+                    </div>
+                `}
+            `;
+            
+            // Attach event listeners for cart
+            if (cartItems.length > 0) {
+                document.getElementById('checkout-button').addEventListener('click', renderCheckout);
+                
+                // New listeners for quantity buttons
+                contentArea.querySelectorAll('.decrement-btn').forEach(button => {
+                    button.addEventListener('click', (e) => {
+                        decrementQuantity(e.currentTarget.dataset.id);
+                    });
+                });
+                contentArea.querySelectorAll('.increment-btn').forEach(button => {
+                    button.addEventListener('click', (e) => {
+                        incrementQuantity(e.currentTarget.dataset.id);
+                    });
+                });
+                
+                contentArea.querySelectorAll('.remove-item-btn').forEach(button => {
+                    button.addEventListener('click', (e) => {
+                        const productId = e.currentTarget.dataset.id;
+                        removeItemFromCart(productId);
+                    });
+                });
+            }
+        }
+
+        /** Renders the checkout form for delivery details. */
+        function renderCheckout() {
+            currentView = 'checkout';
+            // Navigation buttons remain visible
+            const cartItems = Object.values(cart).filter(item => item.quantity > 0);
+            const subtotal = cartItems.reduce((sum, item) => sum + item.item.price * item.quantity, 0);
+
+            // Get current costs
+            const deliveryCost = customerDetails.deliveryCost;
+            const totalAmount = subtotal + (deliveryCost >= 0 ? deliveryCost : 0);
+
+            // Determine appropriate status message color
+            const statusColor = deliveryCost >= 0 ? 'text-green-700' : 'text-red-500';
+
+            contentArea.innerHTML = `
+                <button onclick="renderCart()" class="text-green-700 hover:text-green-900 mb-6 flex items-center space-x-2 transition">
+                    <i class="fas fa-arrow-left"></i>
+                    <span class="text-sm font-medium">Back to Cart</span>
+                </button>
+                <h2 class="text-3xl font-bold text-green-800 mb-6">Finalize Delivery & Order</h2>
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <p class="text-lg font-semibold text-green-700 mb-2">Customer: ${customerDetails.name}</p>
+                    <p class="text-sm font-medium text-gray-600 mb-4">${customerDetails.phone} | ${customerDetails.email}</p>
+                    
+                    <form id="checkout-form" class="space-y-4">
+                        
+                        <!-- Full Delivery Address -->
+                        <div>
+                            <label for="address" class="block text-sm font-medium text-gray-700">Full Delivery Address (Street, House No., Landmark)</label>
+                            <textarea id="address" rows="3" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green">${customerDetails.deliveryAddress}</textarea>
+                        </div>
+                        
+                        <!-- UPDATED: Pincode Input Field -->
+                        <div>
+                            <label for="delivery-pincode" class="block text-sm font-medium text-gray-700">Delivery Pincode (6 digits)</label>
+                            <input 
+                                type="number" 
+                                id="delivery-pincode" 
+                                value="${customerDetails.deliveryPincode > 0 ? customerDetails.deliveryPincode : ''}" 
+                                required 
+                                min="600001"
+                                max="643240"
+                                class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green"
+                            >
+                            <p class="mt-2 text-xs text-gray-500">
+                                Delivery is guaranteed only for Pincodes between 600001 and 643240.
+                            </p>
+                        </div>
+
+                        
+                        <!-- Delivery Status/Cost -->
+                        <div class="pt-2">
+                            <p id="delivery-cost-text" class="text-lg font-bold">
+                                Delivery Status: 
+                                <span class="${statusColor}">${customerDetails.deliveryStatus}</span>
+                            </p>
+                        </div>
+
+
+                        <!-- Order Summary -->
+                        <div class="pt-4 border-t border-gray-200 space-y-2">
+                            <div class="flex justify-between font-medium">
+                                <span>Subtotal:</span>
+                                <span>₹${subtotal.toFixed(2)}</span>
+                            </div>
+                            <div class="flex justify-between font-medium text-red-500">
+                                <span>Delivery Fee:</span>
+                                <span id="final-delivery-cost">₹${deliveryCost >= 0 ? deliveryCost.toFixed(2) : 'N/A'}</span>
+                            </div>
+                            <div class="flex justify-between text-xl font-bold text-green-800 pt-2 border-t border-gray-300">
+                                <span>Total Amount:</span>
+                                <span id="final-total-amount">₹${totalAmount.toFixed(2)}</span>
+                            </div>
+                        </div>
+
+                        <!-- NEW ADDITION: Quote after Delivery Status -->
+                        <p class="text-sm font-medium text-center text-green-700 bg-green-100 p-2 rounded-lg border border-green-300">
+                            <i class="fas fa-info-circle mr-1"></i> 
+                            Our customer service will call you within 24 hours. The final delivery rate may decrease based on confirmation.
+                        </p>
+                        <!-- END NEW ADDITION -->
+
+                        <button id="submit-order-button" type="submit" class="w-full main-button py-3 rounded-xl text-lg font-bold shadow-lg">
+                            <i class="fas fa-paper-plane mr-2"></i> Submit Order
+                        </button>
+
+                        <p class="text-xs text-center text-gray-500">
+                            **Crucial Note:** This action simulates sending the order data to a secure Python server. The cart will remain active for editing until you choose 'Continue Shopping' on the next screen.
+                        </p>
+                    </form>
+                </div>
+            `;
+
+            // Add listener to update total when pincode changes
+            const pincodeInput = document.getElementById('delivery-pincode');
+            pincodeInput.addEventListener('input', updateDeliveryCost);
+            
+            // Initial check to disable button if cost is unavailable
+            checkPincodeAndToggleSubmit(deliveryCost);
+
+            // Finalize checkout logic
+            document.getElementById('checkout-form').addEventListener('submit', handleOrderPlacement);
+        }
+        
+        /** Disables/enables the submit button based on delivery availability. */
+        function checkPincodeAndToggleSubmit(cost) {
+            const submitButton = document.getElementById('submit-order-button');
+            if (submitButton) {
+                if (cost < 0) {
+                    submitButton.disabled = true;
+                    submitButton.classList.add('opacity-50', 'cursor-not-allowed');
+                    submitButton.textContent = 'Delivery Unavailable';
+                } else {
+                    submitButton.disabled = false;
+                    submitButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                    submitButton.innerHTML = '<i class="fas fa-paper-plane mr-2"></i> Submit Order';
+                }
+            }
+        }
+
+        /** Updates the delivery cost and total amount on the checkout page based on Pincode input. */
+        function updateDeliveryCost(e) {
+            const pincode = parseInt(e.target.value.trim());
+            const pincodeInput = document.getElementById('delivery-pincode');
+            const statusTextEl = document.getElementById('delivery-cost-text');
+            const finalCostEl = document.getElementById('final-delivery-cost');
+            const finalTotalEl = document.getElementById('final-total-amount');
+
+            // 1. Basic validation (must be 6 digits and a number)
+            if (pincodeInput.value.length !== 6 || isNaN(pincode)) {
+                customerDetails.deliveryPincode = pincode;
+                customerDetails.deliveryCost = OUT_OF_RANGE_COST;
+                customerDetails.deliveryStatus = 'Please enter a valid 6-digit Pincode';
+            } else {
+                // 2. Calculate the rate based on the Pincode
+                const result = calculateDeliveryCost(pincode);
+
+                customerDetails.deliveryPincode = pincode;
+                customerDetails.deliveryCost = result.cost;
+                customerDetails.deliveryStatus = result.status;
+            }
+            
+            // 3. Recalculate Totals
+            const cartItems = Object.values(cart).filter(item => item.quantity > 0);
+            const subtotal = cartItems.reduce((sum, item) => sum + item.item.price * item.quantity, 0);
+            const deliveryCost = customerDetails.deliveryCost;
+            const newTotal = subtotal + (deliveryCost >= 0 ? deliveryCost : 0);
+            
+            // 4. Update UI
+            const statusColor = deliveryCost >= 0 ? 'text-green-700' : 'text-red-500';
+            statusTextEl.innerHTML = `Delivery Status: <span class="${statusColor}">${customerDetails.deliveryStatus}</span>`;
+            finalCostEl.textContent = `₹${deliveryCost >= 0 ? deliveryCost.toFixed(2) : 'N/A'}`;
+            finalTotalEl.textContent = `₹${newTotal.toFixed(2)}`;
+
+            // 5. Enable/Disable Submit Button
+            checkPincodeAndToggleSubmit(deliveryCost);
+        }
+
+        /** Renders a dedicated page for editing all customer and delivery details. */
+        function renderCustomerEdit() {
+            currentView = 'edit-customer';
+            
+            // Recalculate subtotal for display purposes
+            const cartItems = Object.values(cart).filter(item => item.quantity > 0);
+            const subtotal = cartItems.reduce((sum, item) => sum + item.item.price * item.quantity, 0);
+            
+            // Determine status color for edit page display
+            const statusColor = customerDetails.deliveryCost >= 0 ? 'text-green-700' : 'text-red-500';
+
+            contentArea.innerHTML = `
+                <button onclick="renderCart()" class="text-green-700 hover:text-green-900 mb-6 flex items-center space-x-2 transition">
+                    <i class="fas fa-arrow-left"></i>
+                    <span class="text-sm font-medium">Back to Cart / Checkout</span>
+                </button>
+                <h2 class="text-3xl font-bold text-red-600 mb-6">Edit Customer and Delivery Details</h2>
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <p class="text-gray-600 mb-4">Update your information and **re-confirm** the order.</p>
+                    <form id="edit-customer-form" class="space-y-4">
+                        <h3 class="font-bold text-lg text-green-700 pt-2 border-t">Contact Information</h3>
+                        <div>
+                            <label for="edit-name" class="block text-sm font-medium text-gray-700">Your Full Name</label>
+                            <input type="text" id="edit-name" value="${customerDetails.name}" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green">
+                        </div>
+                        <div>
+                            <label for="edit-phone" class="block text-sm font-medium text-gray-700">Phone Number (10 digits)</label>
+                            <input type="tel" id="edit-phone" value="${customerDetails.phone}" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green">
+                        </div>
+                        <div>
+                            <label for="edit-email" class="block text-sm font-medium text-gray-700">Gmail ID (@gmail.com required)</label>
+                            <input type="email" id="edit-email" value="${customerDetails.email}" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green">
+                        </div>
+                        
+                        <h3 class="font-bold text-lg text-green-700 pt-4 border-t">Delivery Information</h3>
+                        <div>
+                            <label for="edit-address" class="block text-sm font-medium text-gray-700">Full Delivery Address</label>
+                            <textarea id="edit-address" rows="3" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green">${customerDetails.deliveryAddress}</textarea>
+                        </div>
+                        
+                        <!-- UPDATED: Pincode Input Field -->
+                        <div>
+                            <label for="edit-pincode" class="block text-sm font-medium text-gray-700">Delivery Pincode (6 digits)</label>
+                            <input 
+                                type="number" 
+                                id="edit-pincode" 
+                                value="${customerDetails.deliveryPincode > 0 ? customerDetails.deliveryPincode : ''}" 
+                                required 
+                                min="600001"
+                                max="643240"
+                                class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 border focus-green"
+                            >
+                            <p id="edit-pincode-status" class="mt-2 text-sm font-bold">
+                                Current Status: <span class="${statusColor}">${customerDetails.deliveryStatus}</span>
+                            </p>
+                        </div>
+                        
+                        <div class="pt-4 border-t border-gray-200 space-y-2">
+                            <p class="text-lg font-bold">Current Order Value: <span class="text-green-800">₹${subtotal.toFixed(2)} (Subtotal)</span></p>
+                        </div>
+
+                        <button id="confirm-details-button" type="submit" class="w-full py-3 rounded-xl text-lg font-bold shadow-lg bg-red-600 text-white hover:bg-red-700 transition mt-6">
+                            <i class="fas fa-check-circle mr-2"></i> Confirm Order Details
+                        </button>
+                    </form>
+                </div>
+            `;
+            
+            // Add listener to update totals and status when pincode changes in edit view
+            document.getElementById('edit-pincode').addEventListener('input', updateEditDeliveryCost);
+            
+            // Initial check for submit button
+            checkEditPincodeAndToggleSubmit(customerDetails.deliveryCost);
+            
+            document.getElementById('edit-customer-form').addEventListener('submit', handleCustomerEditSubmit);
+        }
+        
+        /** Updates delivery cost and status in the Edit Customer view. */
+        function updateEditDeliveryCost(e) {
+            const pincode = parseInt(e.target.value.trim());
+            const pincodeInput = document.getElementById('edit-pincode');
+            const statusEl = document.getElementById('edit-pincode-status');
+
+            // 1. Basic validation (must be 6 digits and a number)
+            if (pincodeInput.value.length !== 6 || isNaN(pincode)) {
+                customerDetails.deliveryPincode = pincode;
+                customerDetails.deliveryCost = OUT_OF_RANGE_COST;
+                customerDetails.deliveryStatus = 'Please enter a valid 6-digit Pincode';
+            } else {
+                // 2. Calculate the rate based on the Pincode
+                const result = calculateDeliveryCost(pincode);
+
+                customerDetails.deliveryPincode = pincode;
+                customerDetails.deliveryCost = result.cost;
+                customerDetails.deliveryStatus = result.status;
+            }
+            
+            // 3. Update UI
+            const statusColor = customerDetails.deliveryCost >= 0 ? 'text-green-700' : 'text-red-500';
+            statusEl.innerHTML = `Current Status: <span class="${statusColor}">${customerDetails.deliveryStatus}</span>`;
+
+            // 4. Enable/Disable Submit Button
+            checkEditPincodeAndToggleSubmit(customerDetails.deliveryCost);
+        }
+        
+        /** Disables/enables the submit button in the edit view. */
+        function checkEditPincodeAndToggleSubmit(cost) {
+            const submitButton = document.getElementById('confirm-details-button');
+            if (submitButton) {
+                if (cost < 0) {
+                    submitButton.disabled = true;
+                    submitButton.classList.add('opacity-50', 'cursor-not-allowed');
+                    submitButton.textContent = 'Delivery Unavailable - Cannot Confirm';
+                } else {
+                    submitButton.disabled = false;
+                    submitButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                    submitButton.innerHTML = '<i class="fas fa-check-circle mr-2"></i> Confirm Order Details';
+                }
+            }
+        }
+
+
+        /** Handles submission from the edit customer details page. */
+        function handleCustomerEditSubmit(e) {
+            e.preventDefault();
+            
+            // 1. Get updated values
+            const name = document.getElementById('edit-name').value.trim();
+            const phone = document.getElementById('edit-phone').value.trim();
+            const email = document.getElementById('edit-email').value.trim();
+            const address = document.getElementById('edit-address').value.trim();
+            const pincode = document.getElementById('edit-pincode').value.trim();
+            
+            // 2. Re-validate contact info 
+            if (!name || !phone || !email || !address || !pincode) { 
+                showMessage('All fields must be filled.', 'error');
+                return;
+            }
+            if (phone.length !== 10 || isNaN(phone)) {
+                showMessage('Please enter a valid 10-digit phone number.', 'error');
+                return;
+            }
+            const emailRegex = /\S+@\S+\.\S+/; 
+            if (!emailRegex.test(email) || !email.toLowerCase().endsWith('@gmail.com')) {
+                 showMessage('The Gmail ID must be valid and end with @gmail.com.', 'error');
+                 return;
+            }
+            
+            // Recalculate cost based on the newly entered Pincode
+            const newPincode = parseInt(pincode);
+            const result = calculateDeliveryCost(newPincode);
+            
+            if (result.cost < 0) {
+                showMessage('Delivery is unavailable for the entered Pincode. Please check your Pincode and try again.', 'error');
+                return;
+            }
+
+
+            // 3. Update Global State
+            customerDetails.name = name;
+            customerDetails.phone = phone;
+            customerDetails.email = email;
+            customerDetails.deliveryAddress = address;
+            customerDetails.deliveryPincode = newPincode;
+            customerDetails.deliveryCost = result.cost;
+            customerDetails.deliveryStatus = result.status;
+
+
+            // 4. Re-run the order placement (which simulates submission and shows the success modal)
+            handleOrderPlacement(e);
+        }
+
+        /** Renders the list of all past submitted orders. */
+        function renderOrderHistory() {
+            currentView = 'history';
+            if (navButtonsEl) navButtonsEl.classList.remove('hidden'); // SHOW NAV BUTTONS
+            
+            contentArea.innerHTML = `
+                <button onclick="renderCategories()" class="text-green-700 hover:text-green-900 mb-6 flex items-center space-x-2 transition">
+                    <i class="fas fa-arrow-left"></i>
+                    <span class="text-sm font-medium">Back to Shop</span>
+                </button>
+                <h2 class="text-3xl font-bold text-green-800 mb-8">Your Past Orders (${submittedOrders.length})</h2>
+                
+                <div class="bg-white p-4 md:p-6 rounded-xl shadow-md">
+                    ${submittedOrders.length === 0 
+                        ? `<div class="text-center py-10 text-gray-600">
+                                <i class="fas fa-box text-6xl text-gray-300 mb-4"></i>
+                                <p class="text-lg">No submitted orders found yet.</p>
+                                <p class="text-sm mt-2">Place your first order to see it here!</p>
+                            </div>` 
+                        : `<ul class="space-y-3">
+                            ${submittedOrders.map((order, index) => `
+                                <li 
+                                    data-order-id="${order.id}" 
+                                    class="order-history-item p-4 border border-gray-200 rounded-lg transition duration-150 flex justify-between items-center flex-wrap gap-2"
+                                >
+                                    <div class="flex flex-col">
+                                        <span class="text-xs font-medium text-gray-500">Order #${submittedOrders.length - index} (ID: ${order.id})</span>
+                                        <span class="text-lg font-bold text-green-800">₹${order.totalAmount.toFixed(2)}</span>
+                                        <span class="text-sm text-gray-600 mt-1">${order.timestamp}</span>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="text-sm font-semibold text-green-700 block">${order.customerSnapshot.deliveryPincode}</span>
+                                        <button class="view-order-details mt-2 text-sm text-green-600 hover:text-green-800 font-medium transition">
+                                            View Details <i class="fas fa-chevron-right ml-1 text-xs"></i>
+                                        </button>
+                                    </div>
+                                </li>
+                            `).join('')}
+                        </ul>`
+                    }
+                </div>
+            `;
+
+            contentArea.querySelectorAll('.order-history-item').forEach(item => {
+                item.addEventListener('click', (e) => {
+                    const orderId = parseInt(e.currentTarget.dataset.orderId);
+                    renderOrderDetail(orderId);
+                });
+            });
+        }
+
+        /** Renders the detailed view for a single past order. */
+        function renderOrderDetail(orderId) {
+            currentView = 'order-detail';
+            // Navigation buttons remain visible
+            const order = submittedOrders.find(o => o.id === orderId);
+
+            if (!order) {
+                showMessage('Error: Order not found.', 'error');
+                renderOrderHistory();
+                return;
+            }
+
+            // Determine display text for cost
+            const deliveryCostText = order.deliveryFee >= 0 ? 
+                `₹${order.deliveryFee.toFixed(2)} (${order.customerSnapshot.deliveryStatus})` : 
+                'Delivery Unavailable';
+
+
+            contentArea.innerHTML = `
+                <button onclick="renderOrderHistory()" class="text-green-700 hover:text-green-900 mb-6 flex items-center space-x-2 transition">
+                    <i class="fas fa-arrow-left"></i>
+                    <span class="text-sm font-medium">Back to Order History</span>
+                </button>
+                <h2 class="text-3xl font-bold text-green-800 mb-6">Order Details (ID: ${order.id})</h2>
+                
+                <div class="bg-white p-6 rounded-xl shadow-md space-y-6">
+                    <!-- Customer Summary -->
+                    <div class="border-b pb-4">
+                        <h3 class="text-xl font-bold text-green-700 mb-2">Customer & Delivery</h3>
+                        <p class="text-gray-700"><span class="font-semibold">Name:</span> ${order.customerSnapshot.name}</p>
+                        <p class="text-gray-700"><span class="font-semibold">Contact:</span> ${order.customerSnapshot.phone} | ${order.customerSnapshot.email}</p>
+                        <p class="text-gray-700"><span class="font-semibold">Address:</span> ${order.customerSnapshot.deliveryAddress}</p>
+                        <p class="text-gray-700"><span class="font-semibold">Pincode:</span> ${order.customerSnapshot.deliveryPincode}</p>
+                        <p class="text-sm text-gray-500 mt-2">Placed On: ${order.timestamp}</p>
+                        
+                        <!-- NEW ADDITION: Quote after Delivery Status -->
+                        <p class="text-xs font-semibold text-red-600 mt-3 border-t border-gray-200 pt-2 flex items-start">
+                            <i class="fas fa-phone-alt mt-0.5 mr-1"></i> 
+                            <span>Our customer service will call you within 24 hours. The final delivery rate may decrease based on confirmation.</span>
+                        </p>
+                        <!-- END NEW ADDITION -->
+                    </div>
+
+                    <!-- Product List -->
+                    <div>
+                        <h3 class="text-xl font-bold text-green-700 mb-3">Products Ordered</h3>
+                        <ul class="space-y-3">
+                            ${order.items.map(item => `
+                                <li class="flex justify-between items-center border-b border-gray-100 py-2">
+                                    <span class="font-medium text-gray-800">${item.name}</span>
+                                    <div class="flex items-center space-x-4">
+                                        <span class="text-sm font-semibold text-gray-600">${item.quantity} x ₹${item.price.toFixed(2)}</span>
+                                        <span class="font-bold text-md text-gray-900">₹${item.total.toFixed(2)}</span>
+                                    </div>
+                                </li>
+                            `).join('')}
+                        </ul>
+                    </div>
+
+                    <!-- Financial Summary -->
+                    <div class="pt-4 border-t border-gray-200 space-y-2">
+                        <div class="flex justify-between font-medium">
+                            <span>Subtotal:</span>
+                            <span>₹${order.subtotal.toFixed(2)}</span>
+                        </div>
+                        <div class="flex justify-between font-medium text-red-500">
+                            <span>Delivery Fee:</span>
+                            <span>${deliveryCostText}</span>
+                        </div>
+                        <div class="flex justify-between text-2xl font-bold text-green-800 pt-2 border-t border-gray-300">
+                            <span>TOTAL AMOUNT:</span>
+                            <span>₹${order.totalAmount.toFixed(2)}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 4. CART & ORDER LOGIC ---
+
+        /** Adds a product to the cart or increments its quantity. */
+        function addToCart(catKey, productId) {
+            let product = null;
+            // Search through all categories to find the product
+            for (const key in PRODUCTS) {
+                const found = PRODUCTS[key].products.find(p => p.id === productId);
+                if (found) {
+                    product = found;
+                    break;
+                }
+            }
+
+            if (product) {
+                if (cart[productId]) {
+                    cart[productId].quantity++;
+                } else {
+                    cart[productId] = { item: product, quantity: 1 };
+                }
+                showMessage(`${product.name} added to cart!`);
+                updateCartDisplay();
+            } else {
+                showMessage('Error: Product not found.', 'error');
+            }
+        }
+        
+        /** Increases the quantity of a product in the cart. */
+        function incrementQuantity(productId) {
+            if (cart[productId]) {
+                cart[productId].quantity++;
+                updateCartDisplay();
+                renderCart(); // Re-render the cart view to reflect changes
+            }
+        }
+
+        /** Decreases the quantity of a product in the cart, removing it if quantity hits zero. */
+        function decrementQuantity(productId) {
+            if (cart[productId] && cart[productId].quantity > 1) {
+                cart[productId].quantity--;
+                updateCartDisplay();
+                renderCart(); // Re-render the cart view to reflect changes
+            } else if (cart[productId] && cart[productId].quantity === 1) {
+                // If quantity is 1 and we decrement, remove the item entirely
+                removeItemFromCart(productId); 
+            }
+        }
+
+        /** Removes an item completely from the cart. */
+        function removeItemFromCart(productId) {
+            if (cart[productId]) {
+                delete cart[productId];
+                showMessage('Item removed from cart.', 'error');
+                updateCartDisplay();
+                renderCart(); // Re-render the cart view
+            }
+        }
+
+        /** Handles the final order submission, capturing and storing the order data. */
+        function handleOrderPlacement(e) {
+            e.preventDefault();
+            
+            // Get Pincode and Address from form (or customerDetails if editing)
+            const pincodeInput = document.getElementById('delivery-pincode') || document.getElementById('edit-pincode');
+            const addressInput = document.getElementById('address') || document.getElementById('edit-address');
+            
+            const pincode = parseInt(pincodeInput?.value.trim());
+            const address = addressInput?.value.trim();
+            
+            if (!address || !pincode || pincodeInput.value.length !== 6 || isNaN(pincode)) {
+                showMessage('Please fill in a valid 6-digit Pincode and the full Delivery Address.', 'error');
+                return;
+            }
+
+            // Recalculate cost one final time based on the entered value
+            const result = calculateDeliveryCost(pincode);
+
+            if (result.cost < 0) {
+                showMessage('Delivery is unavailable for the entered Pincode. Cannot place order.', 'error');
+                return;
+            }
+
+            // 1. Update global details with final values
+            customerDetails.deliveryPincode = pincode;
+            customerDetails.deliveryCost = result.cost;
+            customerDetails.deliveryStatus = result.status;
+            customerDetails.deliveryAddress = address;
+            
+            const cartItems = Object.values(cart).filter(item => item.quantity > 0);
+            const subtotal = cartItems.reduce((sum, item) => sum + item.item.price * item.quantity, 0);
+            const totalAmount = subtotal + customerDetails.deliveryCost;
+            
+            if (cartItems.length === 0 && currentView !== 'edit-customer') {
+                 showMessage('Your cart is empty. Please add items before checking out.', 'error');
+                 return;
+            }
+
+            // 2. Create the Order Object to store (Capture the order snapshot)
+            const orderObject = {
+                id: Date.now(), // Simple unique ID
+                timestamp: new Date().toLocaleString(),
+                customerSnapshot: JSON.parse(JSON.stringify(customerDetails)), // Deep copy of details
+                items: cartItems.map(item => ({
+                    name: item.item.name,
+                    quantity: item.quantity,
+                    price: item.item.price,
+                    total: item.item.price * item.quantity
+                })),
+                subtotal: subtotal,
+                deliveryFee: customerDetails.deliveryCost,
+                totalAmount: totalAmount,
+            };
+
+            // 3. Store the order in history (Newest first)
+            submittedOrders.unshift(orderObject); 
+
+            // 4. Show success modal
+            showOrderSuccessModal(null, totalAmount);
+        }
+
+        // --- 5. INITIALIZATION & EVENT LISTENERS ---
+
+        /** Initializes the application. */
+        function initApp() {
+            // Check if customer details are filled out, otherwise start at welcome screen
+            if (customerDetails.name && customerDetails.phone && customerDetails.email) {
+                renderCategories(); // This will show the nav buttons
+            } else {
+                renderWelcome(); // This will hide the nav buttons
+            }
+
+            updateCartDisplay();
+
+            // Global navigation listeners
+            document.getElementById('cart-button').addEventListener('click', () => {
+                if (currentView === 'checkout' || currentView === 'edit-customer') {
+                    renderCart();
+                } else if (currentView === 'cart') {
+                    if (customerDetails.name && customerDetails.phone) {
+                        renderCategories();
+                    } else {
+                        renderWelcome();
+                    }
+                } else {
+                    renderCart();
+                }
+            });
+            document.getElementById('home-button').addEventListener('click', () => {
+                if (customerDetails.name && customerDetails.phone) {
+                    renderCategories();
+                } else {
+                    renderWelcome();
+                }
+            });
+
+            // History Button Listener
+            document.getElementById('history-button').addEventListener('click', renderOrderHistory);
+        }
+
+        // Start the application when the window loads
+        window.onload = initApp;
+    </script>
+    <style>
+        
+        /* Custom styles to enhance the aesthetic - NEW GREEN THEME */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7;
+        }
+        .product-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+            background-color: white;
+            border: 1px solid #e5e7eb;
+        }
+        .product-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        
+        /* PRIMARY COLOR: DARK GREEN */
+        .main-button {
+            background-color: #15803d; /* Green 700 */
+            color: white;
+            transition: background-color 0.2s;
+        }
+        .main-button:hover {
+            background-color: #166534; /* Green 800 */
+        }
+        .category-card {
+            background-color: #fff;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            cursor: pointer;
+        }
+        
+        /* Focus styles for inputs - Renamed to focus-green */
+        .focus-green:focus { 
+             border-color: #15803d; /* Green 700 */
+             box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.5); /* Green 700's RGB */
+        }
+        .modal {
+            transition: all 0.3s ease-in-out;
+            pointer-events: none;
+            opacity: 0;
+        }
+        .modal.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .order-history-item:hover {
+            background-color: #f3f4f6;
+            cursor: pointer;
+        }
+        /* Style for hidden buttons to ensure layout stability when shown */
+        .hidden {
+            display: none !important;
+        }
+
+        /* --- Footer Styles --- */
+        footer{
+            width: 100%;
+            background: #eaeaea;
+            margin-top: 40px; /* Add margin to separate from main content */
+            padding: 20px 0;
+        }
+
+        footer .footer_main{
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+        }
+
+        footer .footer_main .tag{
+            margin: 15px 20px;
+            min-width: 250px;
+        }
+
+        footer .footer_main .tag h1{
+            font-size: 22px;
+            margin: 10px 0;
+            color: #000;
+            font-weight: bold;
+        }
+
+        footer .footer_main .tag a{
+            display: block;
+            color: black;
+            text-decoration: none;
+            margin: 8px 0;
+            font-size: 15px;
+            transition: color 0.2s, font-size 0.2s;
+        }
+
+        footer .footer_main .tag a:hover{
+            color: #166534; /* Green 800 */
+            font-size: 16px;
+            cursor: pointer;
+        }
+        
+        footer .footer_main .tag i{
+            margin-right: 10px;
+        }
+
+        footer .end{
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+            color: #000;
+            font-size: 14px;
+            border-top: 1px solid #ccc;
+            margin-top: 15px;
+        }
+
+        footer .end span{
+            color: #166534; /* Green 800 */
+            margin-left: 5px;
+            font-weight: 600;
+        }
+        
+        @media (max-width: 640px) {
+            footer .footer_main {
+                flex-direction: column;
+                align-items: center;
+            }
+            footer .footer_main .tag {
+                width: 100%;
+                text-align: center;
+                margin-left: 0;
+            }
+            footer .footer_main .tag h1 {
+                text-align: center;
+            }
+        }
+    </style>
+</body>
+</html>
